@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Film Classifier</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;700&display=swap');
+
+:root {
+  --like: #2e7d32;
+  --dis:  #1565c0;
+  --bg:   #ffffff;
+  --ink:  #111111;
+  --mid:  #999999;
+  --light:#f6f6f6;
+  --bord: #e2e2e2;
+  --f:    'IBM Plex Mono', monospace;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: var(--f);
+  font-size: 12px;
+  color: var(--ink);
+  background: var(--bg);
+  padding: 24px 28px 60px;
+  max-width: 980px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* HEADER */
+.header {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--ink);
+  padding-bottom: 9px;
+  gap: 16px;
+}
+.header h1 { font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+.legend { display: flex; gap: 14px; margin-left: auto; align-items: center; }
+.leg { display: flex; align-items: center; gap: 5px; font-size: 10px; color: var(--mid); text-transform: uppercase; letter-spacing: .05em; }
+.sw { width: 8px; height: 8px; border-radius: 50%; }
+
+/* AXIS CONTROLS */
+.axis-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 24px;
+}
+.axis-ctrl { display: flex; flex-direction: column; gap: 3px; }
+.axis-ctrl > label { font-size: 10px; color: var(--mid); text-transform: uppercase; letter-spacing: .1em; }
+.axis-input-row { display: flex; gap: 5px; }
+.axis-input-row input[type=text] {
+  flex: 1;
+  font-family: var(--f); font-size: 11px;
+  padding: 4px 8px;
+  border: 1px solid var(--bord);
+  color: var(--ink); background: var(--bg);
+}
+.axis-input-row input[type=text]:focus { outline: 1px solid var(--ink); }
+.preset-btn {
+  font-family: var(--f); font-size: 10px;
+  padding: 4px 8px;
+  border: 1px solid var(--bord);
+  background: var(--bg); color: var(--mid);
+  cursor: pointer; white-space: nowrap;
+}
+.preset-btn:hover { border-color: var(--ink); color: var(--ink); }
+.preset-btn.active { border-color: var(--ink); color: var(--ink); font-weight: 700; }
+
+/* CHART WRAP */
+.chart-outer {
+  display: flex;
+  gap: 0;
+  align-items: stretch;
+}
+.y-col {
+  width: 80px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-end;
+  padding: 12px 6px 6px 0;
+  gap: 4px;
+}
+.y-col span {
+  font-size: 9px;
+  color: #bbb;
+  text-align: right;
+  line-height: 1.3;
+}
+.chart-col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+canvas {
+  display: block; width: 100%;
+  border: 1px solid var(--bord);
+  cursor: crosshair;
+  touch-action: none;
+  background: #fff;
+}
+.x-row {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+}
+.x-row span { font-size: 9px; color: #bbb; }
+.bd-info { font-size: 9px; color: #ccc; margin-top: 3px; }
+
+/* POOL */
+.pool-section { display: flex; flex-direction: column; gap: 8px; }
+.pool-section h2 {
+  font-size: 10px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: .1em;
+  color: var(--mid);
+  border-bottom: 1px solid var(--bord);
+  padding-bottom: 5px;
+}
+.pool {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-height: 36px;
+  padding: 6px;
+  border: 1px dashed var(--bord);
+}
+.pool-chip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border: 1px solid var(--bord);
+  font-size: 10px;
+  cursor: grab;
+  user-select: none;
+  background: var(--bg);
+  transition: border-color .1s, box-shadow .1s;
+  touch-action: none;
+}
+.pool-chip:hover { border-color: var(--ink); box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+.pool-chip .chip-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.pool-chip .chip-year { color: var(--mid); font-size: 9px; margin-left: 2px; }
+.pool-chip.dragging-chip { opacity: .45; }
+
+/* LISTS */
+.lists {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+.list-col h2 {
+  font-size: 10px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: .1em;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--bord);
+  margin-bottom: 6px;
+}
+.film-list { display: flex; flex-direction: column; gap: 1px; }
+.film-item {
+  display: flex; align-items: center; gap: 7px;
+  padding: 3px 5px; cursor: default;
+}
+.film-item:hover { background: var(--light); }
+.film-item .fdot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.film-item .ftitle { flex: 1; font-size: 11px; }
+.film-item .fyear { color: var(--mid); font-size: 10px; }
+.film-item .fbudget { color: #bbb; font-size: 9px; margin-left: 4px; }
+.film-item .fplaced {
+  font-size: 9px; color: #bbb; margin-left: 4px;
+  letter-spacing: .04em;
+}
+.film-item .fplaced.yes { color: var(--like); }
+.film-item .fdel {
+  background: none; border: none; cursor: pointer;
+  font-family: var(--f); font-size: 11px;
+  color: #ddd; padding: 0 2px;
+}
+.film-item .fdel:hover { color: #e53935; }
+
+/* ADD FILM */
+.add-section { border-top: 1px solid var(--bord); padding-top: 12px; }
+.add-section h2 { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; margin-bottom: 8px; }
+.add-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.add-row input {
+  font-family: var(--f); font-size: 11px;
+  padding: 4px 7px;
+  border: 1px solid var(--bord);
+  background: var(--bg); color: var(--ink);
+}
+.add-row input[type=text] { flex: 1; min-width: 110px; }
+.add-row input[type=number] { width: 72px; }
+.add-row label { font-size: 10px; color: var(--mid); white-space: nowrap; display:flex; align-items:center; gap:4px; }
+.btn {
+  font-family: var(--f); font-size: 10px; font-weight: 700;
+  letter-spacing: .08em; text-transform: uppercase;
+  padding: 4px 11px;
+  border: 1px solid var(--ink);
+  background: var(--bg); color: var(--ink);
+  cursor: pointer; transition: background .1s, color .1s;
+}
+.btn:hover { background: var(--ink); color: #fff; }
+.btn.like { border-color: var(--like); color: var(--like); }
+.btn.like:hover { background: var(--like); color: #fff; }
+.btn.dis  { border-color: var(--dis);  color: var(--dis);  }
+.btn.dis:hover  { background: var(--dis);  color: #fff; }
+
+/* TOOLTIP */
+#tt {
+  position: fixed; pointer-events: none;
+  background: var(--ink); color: #fff;
+  padding: 6px 10px;
+  font-family: var(--f); font-size: 10px; line-height: 1.65;
+  opacity: 0; transition: opacity .1s; z-index: 999;
+  max-width: 220px;
+}
+
+/* GHOST drag */
+#ghost {
+  position: fixed; pointer-events: none; z-index: 9999;
+  display: none;
+  padding: 3px 8px;
+  border: 1px solid var(--ink);
+  background: var(--bg);
+  font-family: var(--f); font-size: 10px;
+  box-shadow: 0 2px 8px rgba(0,0,0,.15);
+}
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<div class="header">
+  <h1>Film Classifier</h1>
+  <div class="legend">
+    <div class="leg"><div class="sw" style="background:var(--like)"></div> Like</div>
+    <div class="leg"><div class="sw" style="background:var(--dis)"></div> Dislike</div>
+    <div class="leg">
+      <svg width="20" height="2"><line x1="0" y1="1" x2="20" y2="1" stroke="#ccc" stroke-width="1.5" stroke-dasharray="4,3"/></svg>
+      boundary
+    </div>
+    <div class="leg"><div class="sw" style="background:#ddd; outline: 1.5px dashed #aaa; outline-offset:2px"></div> in pool</div>
+  </div>
+</div>
+
+<!-- AXIS CONTROLS -->
+<div class="axis-row">
+  <div class="axis-ctrl">
+    <label>X Axis</label>
+    <div class="axis-input-row">
+      <input type="text" id="xInput" placeholder="e.g. Film Bro / Girlypop">
+      <button class="preset-btn" id="xBudget" onclick="setPreset('x','budget')">Budget</button>
+    </div>
+  </div>
+  <div class="axis-ctrl">
+    <label>Y Axis</label>
+    <div class="axis-input-row">
+      <input type="text" id="yInput" placeholder="e.g. Solemn / Autoironic">
+      <button class="preset-btn" id="yBudget" onclick="setPreset('y','budget')">Budget</button>
+    </div>
+  </div>
+</div>
+
+<!-- CHART -->
+<div class="chart-outer">
+  <div class="y-col">
+    <span id="yHi"></span>
+    <span id="yLo"></span>
+  </div>
+  <div class="chart-col">
+    <canvas id="c"></canvas>
+    <div class="x-row">
+      <span id="xLo"></span>
+      <span id="xHi"></span>
+    </div>
+    <div class="bd-info" id="bdInfo"></div>
+  </div>
+</div>
+
+<!-- POOL -->
+<div class="pool-section">
+  <h2>Pool — drag films onto the chart</h2>
+  <div class="pool" id="pool"></div>
+</div>
+
+<!-- LISTS -->
+<div class="lists">
+  <div class="list-col">
+    <h2 style="color:var(--like)">● Like</h2>
+    <div class="film-list" id="likeList"></div>
+  </div>
+  <div class="list-col">
+    <h2 style="color:var(--dis)">● Dislike</h2>
+    <div class="film-list" id="disList"></div>
+  </div>
+  <div class="add-section" style="grid-column:1/-1">
+    <h2>+ Add Film</h2>
+    <div class="add-row">
+      <input type="text"   id="nTitle"  placeholder="Title">
+      <input type="text"   id="nDir"    placeholder="Director">
+      <input type="number" id="nYear"   placeholder="Year" min="1888" max="2099">
+      <label>Budget $M <input type="number" id="nBudget" placeholder="e.g. 15" min="0"></label>
+      <button class="btn like" onclick="addFilm(true)">+ Like</button>
+      <button class="btn dis"  onclick="addFilm(false)">+ Dislike</button>
+    </div>
+  </div>
+</div>
+
+<div id="tt"></div>
+<div id="ghost"></div>
+
+<script>
+// ── FILMS ──────────────────────────────────────────────────────────
+// budget: real estimated production budget in $M
+// pos: { x, y } 0-100 on current axes, null = in pool (unplaced)
+
+let FILMS = [
+  { id:1,  t:'Mind Game',               dir:'Masaaki Yuasa',       year:2004, like:true,  budget:1,   pos:null },
+  { id:2,  t:'Hundreds of Beavers',     dir:'Mike Cheslik',        year:2022, like:true,  budget:0.1, pos:null },
+  { id:3,  t:"Vive l'Amour",            dir:'Tsai Ming-liang',     year:1994, like:true,  budget:0.5, pos:null },
+  { id:4,  t:'Zola',                    dir:'Janicza Bravo',        year:2020, like:true,  budget:4,   pos:null },
+  { id:5,  t:'Funeral Parade of Roses', dir:'Toshio Matsumoto',    year:1969, like:true,  budget:0.2, pos:null },
+  { id:6,  t:'Bugonia',                 dir:'Franz & Fiala',        year:2025, like:true,  budget:8,   pos:null },
+  { id:7,  t:'Marie Antoinette',        dir:'Sofia Coppola',        year:2006, like:true,  budget:40,  pos:null },
+  { id:8,  t:'The Watermelon Woman',    dir:'Cheryl Dunye',         year:1996, like:true,  budget:0.3, pos:null },
+  { id:9,  t:'Beau Travail',            dir:'Claire Denis',         year:1999, like:true,  budget:2,   pos:null },
+  { id:10, t:'Suspiria',                dir:'Luca Guadagnino',      year:2018, like:true,  budget:20,  pos:null },
+  { id:11, t:'La Chimera',              dir:'Alice Rohrwacher',     year:2023, like:true,  budget:5,   pos:null },
+  { id:12, t:'The Brutalist',           dir:'Brady Corbet',         year:2024, like:true,  budget:10,  pos:null },
+  { id:13, t:'Scream',                  dir:'Wes Craven',           year:1996, like:true,  budget:15,  pos:null },
+  { id:14, t:'Hunger Games',            dir:'Ross / Lawrence',      year:2012, like:true,  budget:78,  pos:null },
+  { id:15, t:'How to Be Single',        dir:'Christian Ditter',     year:2016, like:true,  budget:38,  pos:null },
+  { id:16, t:'Kamikaze Girls',          dir:'Tetsuya Nakashima',    year:2004, like:true,  budget:6,   pos:null },
+  { id:17, t:'Wicked',                  dir:'Jon M. Chu',           year:2024, like:false, budget:145, pos:null },
+  { id:18, t:'Rambo: First Blood',      dir:'Ted Kotcheff',         year:1982, like:false, budget:15,  pos:null },
+  { id:19, t:'Inception',               dir:'Christopher Nolan',    year:2010, like:false, budget:160, pos:null },
+  { id:20, t:'Tenet',                   dir:'Christopher Nolan',    year:2020, like:false, budget:200, pos:null },
+  { id:21, t:'Interstellar',            dir:'Christopher Nolan',    year:2014, like:false, budget:165, pos:null },
+  { id:22, t:'MaXXXine',               dir:'Ti West',              year:2024, like:false, budget:15,  pos:null },
+  { id:23, t:'Cuckoo',                  dir:'Tilman Singer',        year:2024, like:false, budget:12,  pos:null },
+  { id:24, t:'First Man',               dir:'Damien Chazelle',      year:2018, like:false, budget:59,  pos:null },
+  { id:25, t:'The Great Beauty',        dir:'Paolo Sorrentino',     year:2013, like:false, budget:9,   pos:null },
+  { id:26, t:'Youth',                   dir:'Paolo Sorrentino',     year:2015, like:false, budget:11,  pos:null },
+  { id:27, t:'Pulp Fiction',            dir:'Quentin Tarantino',    year:1994, like:false, budget:8,   pos:null },
+  { id:28, t:'Nymphomaniac',            dir:'Lars von Trier',       year:2013, like:false, budget:4,   pos:null },
+  { id:29, t:'Nosferatu',               dir:'Robert Eggers',        year:2024, like:false, budget:50,  pos:null },
+  { id:30, t:'Drive',                   dir:'Nicolas Winding Refn', year:2011, like:false, budget:15,  pos:null },
+];
+let nextId = 31;
+
+// ── AXIS STATE ────────────────────────────────────────────────────
+let xAxis = { lo:'', hi:'', preset:null };
+let yAxis = { lo:'', hi:'', preset:null };
+
+function setPreset(axis, key) {
+  if (key === 'budget') {
+    const lo = 'Micro budget'; const hi = 'Enormous budget';
+    if (axis === 'x') {
+      xAxis = { lo, hi, preset:'budget' };
+      document.getElementById('xInput').value = lo + ' / ' + hi;
+      document.getElementById('xBudget').classList.add('active');
+    } else {
+      yAxis = { lo, hi, preset:'budget' };
+      document.getElementById('yInput').value = lo + ' / ' + hi;
+      document.getElementById('yBudget').classList.add('active');
+    }
+    updateLabels(); draw();
+  }
+}
+
+function parseAxis(str) {
+  const p = str.split('/');
+  return { lo: p[0]?.trim()||str, hi: p[1]?.trim()||'' };
+}
+
+function updateLabels() {
+  document.getElementById('xLo').textContent = xAxis.lo ? '← ' + xAxis.lo : '';
+  document.getElementById('xHi').textContent = xAxis.hi ? xAxis.hi + ' →' : '';
+  document.getElementById('yHi').textContent = yAxis.hi ? '↑ ' + yAxis.hi : '';
+  document.getElementById('yLo').textContent = yAxis.lo ? '↓ ' + yAxis.lo : '';
+}
+
+document.getElementById('xInput').addEventListener('input', e => {
+  const a = parseAxis(e.target.value);
+  xAxis = { ...a, preset: null };
+  document.getElementById('xBudget').classList.remove('active');
+  updateLabels(); draw();
+});
+document.getElementById('yInput').addEventListener('input', e => {
+  const a = parseAxis(e.target.value);
+  yAxis = { ...a, preset: null };
+  document.getElementById('yBudget').classList.remove('active');
+  updateLabels(); draw();
+});
+
+// ── GET POSITION ──────────────────────────────────────────────────
+// For budget preset: map budget logarithmically to 0-100
+function budgetToScore(b) {
+  if (!b || b <= 0) return 2;
+  // log scale: 0.1M → ~2, 200M → ~98
+  const lo = Math.log10(0.08), hi = Math.log10(250);
+  return Math.max(0, Math.min(100, (Math.log10(b) - lo) / (hi - lo) * 100));
+}
+
+function getAutoX(f) {
+  if (xAxis.preset === 'budget') return budgetToScore(f.budget);
+  return f.pos ? f.pos.x : 50;
+}
+function getAutoY(f) {
+  if (yAxis.preset === 'budget') return budgetToScore(f.budget);
+  return f.pos ? f.pos.y : 50;
+}
+function getPos(f) {
+  if (!f.pos) return null; // in pool
+  return {
+    x: xAxis.preset === 'budget' ? budgetToScore(f.budget) : f.pos.x,
+    y: yAxis.preset === 'budget' ? budgetToScore(f.budget) : f.pos.y,
+  };
+}
+
+// ── CANVAS ────────────────────────────────────────────────────────
+const PAD = { l:10, r:10, t:12, b:12 };
+const C_LIKE = '#2e7d32';
+const C_DIS  = '#1565c0';
+const C_POOL = '#cccccc';
+
+function sz() {
+  const col = document.querySelector('.chart-col');
+  const W = col ? col.clientWidth : 700;
+  return { W: Math.max(280, W), H: Math.round(Math.max(280, W) * 0.5) };
+}
+function toC(x, y, W, H) {
+  return {
+    cx: PAD.l + (x/100)*(W-PAD.l-PAD.r),
+    cy: PAD.t + ((100-y)/100)*(H-PAD.t-PAD.b)
+  };
+}
+function fromC(cx, cy, W, H) {
+  return {
+    x: Math.max(0, Math.min(100, (cx-PAD.l)/(W-PAD.l-PAD.r)*100)),
+    y: Math.max(0, Math.min(100, 100-(cy-PAD.t)/(H-PAD.t-PAD.b)*100))
+  };
+}
+
+// ── BOUNDARY ─────────────────────────────────────────────────────
+function computeBD() {
+  const placed = FILMS.filter(f => f.pos);
+  if (placed.length < 3) return null;
+  let best = { a:0, b:50, err:999 };
+  for (let a=-80;a<=80;a+=4) {
+    for (let b=5;b<=95;b+=4) {
+      let e=0; const sl=Math.tan(a*Math.PI/180);
+      placed.forEach(f=>{
+        const p=getPos(f); if(!p)return;
+        const ly=sl*(p.x-50)+b;
+        if (f.like  && p.y<ly) e++;
+        if (!f.like && p.y>ly) e++;
+      });
+      if (e<best.err) best={a,b,err:e};
+    }
+  }
+  return best;
+}
+
+// ── DRAW ─────────────────────────────────────────────────────────
+function draw() {
+  const {W,H}=sz();
+  const cv=document.getElementById('c');
+  cv.width=W; cv.height=H;
+  const ctx=cv.getContext('2d');
+
+  ctx.fillStyle='#fff'; ctx.fillRect(0,0,W,H);
+
+  // grid
+  ctx.strokeStyle='#f3f3f3'; ctx.lineWidth=1;
+  for (let v=25;v<100;v+=25){
+    const {cx}=toC(v,0,W,H), {cy}=toC(0,v,W,H);
+    ctx.beginPath(); ctx.moveTo(cx,PAD.t); ctx.lineTo(cx,H-PAD.b); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(PAD.l,cy); ctx.lineTo(W-PAD.r,cy); ctx.stroke();
+  }
+  // mid
+  ctx.strokeStyle='#eaeaea'; ctx.lineWidth=1;
+  const mX=toC(50,0,W,H).cx, mY=toC(0,50,W,H).cy;
+  ctx.beginPath(); ctx.moveTo(mX,PAD.t); ctx.lineTo(mX,H-PAD.b); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(PAD.l,mY); ctx.lineTo(W-PAD.r,mY); ctx.stroke();
+
+  // budget tick labels if preset
+  if (xAxis.preset === 'budget') {
+    [0.1,1,5,20,100,200].forEach(v => {
+      const {cx} = toC(budgetToScore(v), 0, W, H);
+      ctx.font="8px 'IBM Plex Mono',monospace"; ctx.fillStyle='#ccc'; ctx.textAlign='center';
+      ctx.fillText('$'+(v<1?v:v+'M'), cx, H-PAD.b+10);
+    });
+  }
+  if (yAxis.preset === 'budget') {
+    [0.1,1,5,20,100,200].forEach(v => {
+      const {cy} = toC(0, budgetToScore(v), W, H);
+      ctx.font="8px 'IBM Plex Mono',monospace"; ctx.fillStyle='#ccc'; ctx.textAlign='right';
+      ctx.fillText('$'+(v<1?v:v+'M'), PAD.l-2, cy+3);
+    });
+  }
+
+  // boundary
+  const bd = computeBD();
+  if (bd) {
+    const sl=Math.tan(bd.a*Math.PI/180);
+    const p1=toC(0,  sl*(0-50)+bd.b, W,H);
+    const p2=toC(100,sl*(100-50)+bd.b,W,H);
+    ctx.save();
+    ctx.strokeStyle='#ccc'; ctx.lineWidth=1.2; ctx.setLineDash([5,4]);
+    ctx.beginPath(); ctx.moveTo(p1.cx,p1.cy); ctx.lineTo(p2.cx,p2.cy); ctx.stroke();
+    ctx.restore();
+    const placed = FILMS.filter(f=>f.pos);
+    document.getElementById('bdInfo').textContent =
+      `boundary · ${bd.err} misclassification${bd.err!==1?'s':''} / ${placed.length} placed`;
+  } else {
+    document.getElementById('bdInfo').textContent =
+      `drag films from the pool to place them`;
+  }
+
+  // dots
+  const R = Math.max(4.5, W*0.005);
+  FILMS.forEach(f => {
+    const p = getPos(f);
+    if (!p) return; // in pool — skip
+    const {cx,cy} = toC(p.x, p.y, W, H);
+    const col = f.like ? C_LIKE : C_DIS;
+
+    ctx.beginPath(); ctx.arc(cx,cy,R,0,Math.PI*2);
+    ctx.fillStyle = col; ctx.fill();
+
+    ctx.font=`8px 'IBM Plex Mono',monospace`;
+    ctx.fillStyle=col; ctx.textAlign='center';
+    const ly = cy < PAD.t+16 ? cy+R+10 : cy-R-4;
+    ctx.fillText(f.t, cx, ly);
+  });
+
+  renderPool();
+  renderLists();
+}
+
+// ── POOL ──────────────────────────────────────────────────────────
+function renderPool() {
+  const pool = document.getElementById('pool');
+  pool.innerHTML = '';
+  const unplaced = FILMS.filter(f => !f.pos);
+  if (unplaced.length === 0) {
+    pool.innerHTML = '<span style="font-size:10px;color:#bbb;padding:4px">All films placed on chart ✓</span>';
+    return;
+  }
+  unplaced.forEach(f => {
+    const col = f.like ? C_LIKE : C_DIS;
+    const chip = document.createElement('div');
+    chip.className = 'pool-chip';
+    chip.dataset.id = f.id;
+    chip.innerHTML = `<div class="chip-dot" style="background:${col}"></div>${f.t}<span class="chip-year">${f.year||''}</span>`;
+    chip.addEventListener('mousedown', onChipMouseDown);
+    chip.addEventListener('touchstart', onChipTouchStart, {passive:false});
+    pool.appendChild(chip);
+  });
+}
+
+// ── LISTS ─────────────────────────────────────────────────────────
+function renderLists() {
+  function r(films, id) {
+    const el = document.getElementById(id);
+    el.innerHTML = '';
+    [...films].sort((a,b)=>(a.year||0)-(b.year||0)).forEach(f => {
+      const col = f.like ? C_LIKE : C_DIS;
+      const placed = !!f.pos;
+      const div = document.createElement('div');
+      div.className = 'film-item';
+      div.innerHTML = `
+        <div class="fdot" style="background:${placed?col:'#ddd'};${placed?'':'outline:1.5px dashed #aaa;outline-offset:1px'}"></div>
+        <span class="ftitle">${f.t}</span>
+        <span class="fyear">${f.year||''}</span>
+        ${f.budget ? `<span class="fbudget">$${f.budget<1?f.budget:f.budget+'M'}</span>` : ''}
+        <span class="fplaced ${placed?'yes':''}">${placed?'✓ placed':'pool'}</span>
+        <button class="fdel" onclick="delFilm(${f.id})">×</button>`;
+      el.appendChild(div);
+    });
+  }
+  r(FILMS.filter(f=>f.like),  'likeList');
+  r(FILMS.filter(f=>!f.like), 'disList');
+}
+
+function delFilm(id) { FILMS = FILMS.filter(f=>f.id!==id); draw(); }
+
+function addFilm(like) {
+  const t = document.getElementById('nTitle').value.trim();
+  if (!t) { document.getElementById('nTitle').focus(); return; }
+  const dir    = document.getElementById('nDir').value.trim();
+  const year   = parseInt(document.getElementById('nYear').value)||null;
+  const budget = parseFloat(document.getElementById('nBudget').value)||null;
+  FILMS.push({ id:nextId++, t, dir, year, like, budget, pos:null });
+  document.getElementById('nTitle').value='';
+  document.getElementById('nDir').value='';
+  document.getElementById('nYear').value='';
+  document.getElementById('nBudget').value='';
+  draw();
+}
+
+// ── DRAG FROM POOL TO CHART ───────────────────────────────────────
+let chipDrag = null; // { film, ghostEl, offsetX, offsetY }
+const ghost = document.getElementById('ghost');
+
+function onChipMouseDown(e) {
+  const id = parseInt(e.currentTarget.dataset.id);
+  startChipDrag(id, e.clientX, e.clientY);
+  e.preventDefault();
+}
+function onChipTouchStart(e) {
+  const id = parseInt(e.currentTarget.dataset.id);
+  startChipDrag(id, e.touches[0].clientX, e.touches[0].clientY);
+  e.preventDefault();
+}
+
+function startChipDrag(id, cx, cy) {
+  const f = FILMS.find(f=>f.id===id);
+  if (!f) return;
+  chipDrag = { f, startX: cx, startY: cy };
+  ghost.textContent = f.t;
+  ghost.style.display = 'block';
+  ghost.style.left = cx + 10 + 'px';
+  ghost.style.top  = cy + 10 + 'px';
+  // mark chip as dragging
+  const chip = document.querySelector(`.pool-chip[data-id="${id}"]`);
+  if (chip) chip.classList.add('dragging-chip');
+}
+
+function onGlobalMouseMove(e) {
+  if (chipDrag) {
+    ghost.style.left = e.clientX + 10 + 'px';
+    ghost.style.top  = e.clientY + 10 + 'px';
+  } else if (draggingDot) {
+    moveDot(e.clientX, e.clientY);
+  } else {
+    hoverDot(e.clientX, e.clientY);
+  }
+}
+function onGlobalTouchMove(e) {
+  if (chipDrag) {
+    ghost.style.left = e.touches[0].clientX + 10 + 'px';
+    ghost.style.top  = e.touches[0].clientY + 10 + 'px';
+  } else if (draggingDot) {
+    moveDot(e.touches[0].clientX, e.touches[0].clientY);
+  }
+}
+function onGlobalMouseUp(e) {
+  if (chipDrag) dropChip(e.clientX, e.clientY);
+  if (draggingDot) { draggingDot = null; cv.style.cursor='crosshair'; }
+}
+function onGlobalTouchEnd(e) {
+  if (chipDrag) dropChip(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
+  if (draggingDot) draggingDot = null;
+}
+
+function dropChip(cx, cy) {
+  ghost.style.display = 'none';
+  const chip = document.querySelector(`.pool-chip[data-id="${chipDrag.f.id}"]`);
+  if (chip) chip.classList.remove('dragging-chip');
+
+  // Check if drop is over canvas
+  const cv = document.getElementById('c');
+  const rect = cv.getBoundingClientRect();
+  if (cx >= rect.left && cx <= rect.right && cy >= rect.top && cy <= rect.bottom) {
+    const {W,H} = sz();
+    const scX = cv.width/rect.width, scY = cv.height/rect.height;
+    const mx = (cx-rect.left)*scX, my = (cy-rect.top)*scY;
+    const p = fromC(mx, my, W, H);
+    chipDrag.f.pos = { x: Math.round(p.x), y: Math.round(p.y) };
+  }
+  chipDrag = null;
+  draw();
+}
+
+// ── DRAG PLACED DOTS ─────────────────────────────────────────────
+let draggingDot = null;
+const cv = document.getElementById('c');
+
+function filmAt(mx, my, W, H) {
+  const R = Math.max(4.5, W*0.005) + 8;
+  return FILMS.find(f => {
+    const p = getPos(f); if (!p) return false;
+    const {cx,cy} = toC(p.x, p.y, W, H);
+    return Math.hypot(mx-cx, my-cy) < R;
+  });
+}
+
+function cvCoords(clientX, clientY) {
+  const rect = cv.getBoundingClientRect();
+  const {W,H} = sz();
+  return {
+    mx: (clientX-rect.left)*(cv.width/rect.width),
+    my: (clientY-rect.top)*(cv.height/rect.height),
+    W, H
+  };
+}
+
+cv.addEventListener('mousedown', e => {
+  if (chipDrag) return;
+  const {mx,my,W,H} = cvCoords(e.clientX,e.clientY);
+  const f = filmAt(mx,my,W,H);
+  if (f) { draggingDot=f; cv.style.cursor='grabbing'; e.preventDefault(); }
+});
+cv.addEventListener('touchstart', e => {
+  if (chipDrag) return;
+  const {mx,my,W,H} = cvCoords(e.touches[0].clientX,e.touches[0].clientY);
+  const f = filmAt(mx,my,W,H);
+  if (f) { draggingDot=f; e.preventDefault(); }
+},{passive:false});
+
+function moveDot(clientX, clientY) {
+  if (!draggingDot) return;
+  const {mx,my,W,H} = cvCoords(clientX,clientY);
+  const p = fromC(mx,my,W,H);
+  if (draggingDot.pos) {
+    draggingDot.pos.x = Math.round(p.x);
+    draggingDot.pos.y = Math.round(p.y);
+  }
+  draw(); hideTT();
+}
+
+function hoverDot(clientX, clientY) {
+  const {mx,my,W,H} = cvCoords(clientX,clientY);
+  const f = filmAt(mx,my,W,H);
+  if (f) {
+    cv.style.cursor='grab';
+    const p = getPos(f);
+    const tt = document.getElementById('tt');
+    tt.style.opacity='1';
+    tt.style.left=(clientX+14)+'px';
+    tt.style.top=(clientY-8)+'px';
+    tt.innerHTML=`<strong>${f.t}</strong>${f.dir?'<br>'+f.dir:''} ${f.year?'('+f.year+')':''}`
+      +`${f.budget?'<br>budget: $'+(f.budget<1?f.budget:f.budget+'M'):''}`;
+  } else {
+    cv.style.cursor='crosshair'; hideTT();
+  }
+}
+
+function hideTT() { document.getElementById('tt').style.opacity='0'; }
+
+window.addEventListener('mousemove', onGlobalMouseMove);
+window.addEventListener('touchmove', onGlobalTouchMove, {passive:false});
+window.addEventListener('mouseup',   onGlobalMouseUp);
+window.addEventListener('touchend',  onGlobalTouchEnd);
+cv.addEventListener('mouseleave', hideTT);
+
+// ── RIGHT-CLICK ON DOT → SEND BACK TO POOL ───────────────────────
+cv.addEventListener('contextmenu', e => {
+  e.preventDefault();
+  const {mx,my,W,H} = cvCoords(e.clientX,e.clientY);
+  const f = filmAt(mx,my,W,H);
+  if (f) { f.pos = null; draw(); }
+});
+
+// ── INIT ─────────────────────────────────────────────────────────
+draw();
+window.addEventListener('resize', draw);
+</script>
+</body>
+</html>
